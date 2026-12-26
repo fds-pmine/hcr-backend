@@ -7,7 +7,7 @@
       "challenge": {
         "id": "lesson-1-first-cut",
         "name": "1 · First Cut",
-        "description": "Every motor starts at 90°. One X-axis command makes the first cut.",
+        "description": "Start at Home. One X-axis command makes the first cut.",
         "robotConfig": {
           "joints": [
             {
@@ -2542,7 +2542,7 @@
       "challenge": {
         "id": "lesson-2-clear-the-head",
         "name": "2 · Sweep Further",
-        "description": "Start from the same all-90° Home and extend the X sweep by ten degrees.",
+        "description": "Start from the same Home pose and extend the X sweep by ten degrees.",
         "robotConfig": {
           "joints": [
             {
@@ -17692,7 +17692,7 @@
       "challenge": {
         "id": "lesson-8-full-cut",
         "name": "8 · Two Working Bands",
-        "description": "Combine the lower Z band and upper B band from one all-90° Home.",
+        "description": "Combine the lower Z band and upper B band from the Home pose.",
         "robotConfig": {
           "joints": [
             {

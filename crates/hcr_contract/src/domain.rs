@@ -79,8 +79,7 @@ pub enum ServoAxisId {
     Z,
     /// Wrist balance. `wrist`.
     B,
-    /// Cutter open/close. Present on the hardware, deliberately not simulated —
-    /// SPEC v0.3 keeps scissor actuation out of the first version.
+    /// Gripper servo. The app holds it open without a programmable simulation joint.
     E,
 }
 
@@ -99,7 +98,7 @@ pub enum ServoAxisId {
 pub struct ServoMapping {
     /// Which physical servo this joint drives.
     pub axis: ServoAxisId,
-    /// Servo angle the joint's `offset_deg` lands on. 90° on every axis.
+    /// Servo Home angle the joint's `offset_deg` lands on.
     pub center_deg: f64,
     /// `+1` when the servo turns the same way as the model, `-1` when it opposes.
     pub direction: i8,

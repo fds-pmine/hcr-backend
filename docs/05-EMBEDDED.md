@@ -64,9 +64,9 @@ what `hcr-fw` reports back. `JointConfig.min/maxAngleDeg` are therefore directly
 firmware's own limits, which is what makes the table below a check rather than a conversion exercise.
 
 Firmware limits are `AXES` in `hcr-fw/hcr-gateway/src/robot/axis_config.rs`, converted from tenths of a
-degree. Every axis homes at 90°. The Electron sequencer must call `/api/home` at the start of every
-hardware plan, hold for 1.5 seconds, and only then enter the Challenge start pose; it rejects plans that
-bypass this 90° hardware Home.
+degree. Firmware startup and `/api/home` set all five axes to 90°. The desktop Home button and the
+start of a hardware plan both send X/Y/Z/B at 90° and E open at 50° through `/api/angles`. Hardware
+playback then waits 1.5 seconds before the next command.
 
 | Simulator joint | Servo range | Geometric | Axis | Firmware travel | Status |
 | --- | --- | --- | --- | --- | --- |
@@ -75,7 +75,7 @@ bypass this 90° hardware Home.
 | `elbow` | 17.5…162.5 | −135…10 (centre 90, offset −62.5) | `Z` | 0…180 | ✅ fits, 17.5° margin each side |
 | `wrist` | 0…180 | −90…90 | `B` | 0…180 | ✅ fits exactly — **no margin** |
 | `shoulderRoll` | — | −45…45 | *(none)* | — | ❌ **no hardware axis** |
-| — | — | — | `E` (cutter) | 45…100 | ❌ **no simulator joint** |
+| — | — | — | `E` (gripper) | 45…100 | Fixed open target in the simulator |
 
 The conversion is a single affine map, defined once in `AxisConfig::to_servo_deg`
 ([`schema/hcr_v1.rs`](schema/hcr_v1.rs)):
@@ -91,16 +91,14 @@ trajectories the arm cannot fly.
 
 **`wrist` was the third mismatch and is now resolved.** It used to span −100…100 geometric, which needs 200°
 of travel from a 180° servo; the arm would have clamped and silently disagreed with the screen at the
-extremes. It is now −90…90, the full servo throw and no more. The remaining two need product decisions, not
-code:
+extremes. It is now −90…90, the full servo throw and no more. Two other axes have no direct mapping:
 
 1. **`shoulderRoll` has no hardware axis.** Either constrain hardware-bound challenges to
    `shoulderRoll = 0`, add a sixth servo (`T` on GPIO 12 is free, and `ss` is configurable), or mark
    roll-using challenges simulation-only.
-2. **The cutter `E` is unmodelled.** v1 explicitly excludes scissor open/close (`AGENTS.md`, "v1
-   prohibitions"), so `E` stays parked at home — `servo_travel.rs` asserts no joint claims it. If cutting is
-   ever modelled, `E` is where it lands. Note that Cutter Grid does not change this: its tool is always
-   cutting, which is a property of how hair removal is modelled, not a servo that opens and closes.
+2. **Desktop Home commands the gripper `E` open.** The simulator shows the same 50° target without a
+   programmable E joint; `servo_travel.rs` asserts that no joint claims it. Cutter Grid still models
+   cutting by tool contact.
 
 `hardwareCompatible` in `ChallengeMeta` is computed from these rules at generation time, so the qbank never
 serves a physically impossible challenge to a hardware-backed session.
@@ -112,8 +110,8 @@ measured on the actual arm.
 
 ## 3.1 Cutter Grid on the arm: destinations, not the path
 
-Servo programs map onto the hardware almost directly. Cutter Grid does not, and the reason is the second
-mismatch above rather than anything about the mode itself.
+Servo programs map onto the hardware almost directly. Cutter Grid needs shoulder roll, which the
+hardware does not provide.
 
 **The ladder planner uses `shoulderRoll` as a real degree of freedom.** Measured over the certified reference
 trajectory: 2,095 distinct roll angles spanning −11.4° to +45°, across all 2,134 waypoints. It is how the arm
@@ -146,7 +144,7 @@ Measured on the shipped challenge's reference program:
 | Block endpoints | **5/5** reachable roll-free and clear of the head |
 | Individual cell centres | **22/22** reachable, if a finer trace is ever wanted |
 | Landing accuracy | within a quarter voxel of each destination |
-| Arm steps | **6**: one mandatory 90° Home, then 5 block endpoints |
+| Arm steps | **6**: one mandatory Home, then 5 block endpoints |
 
 `buildCutterArmEndpointPlan` is what the dock sends. It refuses whole — sending nothing — if any single
 destination cannot be solved, rather than driving to the ones it can and stopping somewhere arbitrary.

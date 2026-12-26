@@ -4,6 +4,11 @@ Public, open to anyone, as an academy experiment. That decision shapes everythin
 below: there is no sign-in, and the guards that matter are the ones that hold
 when strangers can reach the API.
 
+**Desktop gripper Home:** Rebuild the Electron app to use the open-gripper
+Home pose. The app sends it directly to the existing firmware, so it works
+without a backend restart or a firmware reflash. Restart the backend only if
+you also want to serve the updated catalog descriptions.
+
 ## 0. What "no sign-in" means, precisely
 
 `hcr-server` takes the caller's identity from the `X-HCR-Player` header and does
@@ -486,3 +491,12 @@ HCR_API_BASE_URL=https://api.hcr.rs npm test -- tests/integration
 
 It self-skips when the API is unreachable, so a green run with 6 skips means it
 never connected.
+
+### 5.1 Check desktop gripper Home without hardware
+
+Run `node tools/simulate-esp8266.cjs` from `HCR_Simulator_Frontend`, then set
+the desktop **ARM** address to `127.0.0.1:8266`. The mock starts with all
+five axes at 90°. Clicking desktop **Home** should leave X/Y/Z/B at 90°
+and set E to 50°. Submit a Servo program containing only `X = 120°`; the
+final device report should show X at 120° and E still at 50°. The mock
+reports commanded angles and cannot check physical gripper travel.
