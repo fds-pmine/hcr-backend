@@ -23,21 +23,18 @@ BASE = "http://localhost:18623/api/v1"
 # The challenge's shipped starter workspace, as Program IR. The frontend
 # compiles this from Blockly; here it is written out directly.
 STARTER = {
-    "sourceBlockCount": 5,
+    "sourceBlockCount": 1,
     "nodes": [
-        {"type": "set-joint-angle", "jointId": "shoulderRoll", "angleDeg": 15, "sourceBlockId": "starter-shoulder-roll"},
-        {"type": "set-joint-angle", "jointId": "shoulder", "angleDeg": 80, "sourceBlockId": "starter-shoulder"},
-        {"type": "set-joint-angle", "jointId": "elbow", "angleDeg": 0, "sourceBlockId": "starter-elbow"},
-        {"type": "set-joint-angle", "jointId": "wrist", "angleDeg": -80, "sourceBlockId": "starter-wrist"},
-        {"type": "set-joint-angle", "jointId": "baseYaw", "angleDeg": 55, "sourceBlockId": "starter-base-sweep"},
+        {"type": "set-joint-angle", "jointId": "baseYaw", "angleDeg": 150, "sourceBlockId": "starter-base-sweep"},
     ],
 }
 
 # Sweeps toward the head instead of away from it.
 COLLIDING = {
-    "sourceBlockCount": 1,
+    "sourceBlockCount": 2,
     "nodes": [
-        {"type": "set-joint-angle", "jointId": "baseYaw", "angleDeg": 0, "sourceBlockId": "reckless"}
+        {"type": "set-joint-angle", "jointId": "baseYaw", "angleDeg": 135, "sourceBlockId": "face"},
+        {"type": "set-joint-angle", "jointId": "shoulder", "angleDeg": 30, "sourceBlockId": "reckless"}
     ],
 }
 

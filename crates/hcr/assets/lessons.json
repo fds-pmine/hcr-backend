@@ -80,6 +80,21 @@
               }
             }
           ],
+          "gripper": {
+            "id": "gripper",
+            "name": "Gripper",
+            "axis": "y",
+            "minAngleDeg": 45,
+            "maxAngleDeg": 100,
+            "initialAngleDeg": 50,
+            "speedDegPerSec": 60,
+            "servo": {
+              "axis": "E",
+              "centerDeg": 90,
+              "direction": 1,
+              "offsetDeg": 0
+            }
+          },
           "geometry": {
             "basePosition": [
               0,
@@ -2615,6 +2630,21 @@
               }
             }
           ],
+          "gripper": {
+            "id": "gripper",
+            "name": "Gripper",
+            "axis": "y",
+            "minAngleDeg": 45,
+            "maxAngleDeg": 100,
+            "initialAngleDeg": 50,
+            "speedDegPerSec": 60,
+            "servo": {
+              "axis": "E",
+              "centerDeg": 90,
+              "direction": 1,
+              "offsetDeg": 0
+            }
+          },
           "geometry": {
             "basePosition": [
               0,
@@ -5135,6 +5165,21 @@
               }
             }
           ],
+          "gripper": {
+            "id": "gripper",
+            "name": "Gripper",
+            "axis": "y",
+            "minAngleDeg": 45,
+            "maxAngleDeg": 100,
+            "initialAngleDeg": 50,
+            "speedDegPerSec": 60,
+            "servo": {
+              "axis": "E",
+              "centerDeg": 90,
+              "direction": 1,
+              "offsetDeg": 0
+            }
+          },
           "geometry": {
             "basePosition": [
               0,
@@ -7640,6 +7685,21 @@
               }
             }
           ],
+          "gripper": {
+            "id": "gripper",
+            "name": "Gripper",
+            "axis": "y",
+            "minAngleDeg": 45,
+            "maxAngleDeg": 100,
+            "initialAngleDeg": 50,
+            "speedDegPerSec": 60,
+            "servo": {
+              "axis": "E",
+              "centerDeg": 90,
+              "direction": 1,
+              "offsetDeg": 0
+            }
+          },
           "geometry": {
             "basePosition": [
               0,
@@ -10140,6 +10200,21 @@
               }
             }
           ],
+          "gripper": {
+            "id": "gripper",
+            "name": "Gripper",
+            "axis": "y",
+            "minAngleDeg": 45,
+            "maxAngleDeg": 100,
+            "initialAngleDeg": 50,
+            "speedDegPerSec": 60,
+            "servo": {
+              "axis": "E",
+              "centerDeg": 90,
+              "direction": 1,
+              "offsetDeg": 0
+            }
+          },
           "geometry": {
             "basePosition": [
               0,
@@ -12680,6 +12755,21 @@
               }
             }
           ],
+          "gripper": {
+            "id": "gripper",
+            "name": "Gripper",
+            "axis": "y",
+            "minAngleDeg": 45,
+            "maxAngleDeg": 100,
+            "initialAngleDeg": 50,
+            "speedDegPerSec": 60,
+            "servo": {
+              "axis": "E",
+              "centerDeg": 90,
+              "direction": 1,
+              "offsetDeg": 0
+            }
+          },
           "geometry": {
             "basePosition": [
               0,
@@ -15220,6 +15310,21 @@
               }
             }
           ],
+          "gripper": {
+            "id": "gripper",
+            "name": "Gripper",
+            "axis": "y",
+            "minAngleDeg": 45,
+            "maxAngleDeg": 100,
+            "initialAngleDeg": 50,
+            "speedDegPerSec": 60,
+            "servo": {
+              "axis": "E",
+              "centerDeg": 90,
+              "direction": 1,
+              "offsetDeg": 0
+            }
+          },
           "geometry": {
             "basePosition": [
               0,
@@ -17765,6 +17870,21 @@
               }
             }
           ],
+          "gripper": {
+            "id": "gripper",
+            "name": "Gripper",
+            "axis": "y",
+            "minAngleDeg": 45,
+            "maxAngleDeg": 100,
+            "initialAngleDeg": 50,
+            "speedDegPerSec": 60,
+            "servo": {
+              "axis": "E",
+              "centerDeg": 90,
+              "direction": 1,
+              "offsetDeg": 0
+            }
+          },
           "geometry": {
             "basePosition": [
               0,

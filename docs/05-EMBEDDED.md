@@ -57,25 +57,29 @@ The stated goal is a hotaru + MQTT embedded implementation. Two facts block a di
 So the plan is **staged**: get the physical arm working now without touching its firmware, and land the
 Rust/hotaru firmware on hardware that can actually run it.
 
-## 3. Joint mapping — one remaining mismatch
+## 3. Servo Angles and the Cutter Grid chain
 
 **Angles on the wire are servo degrees**, not geometric ones — what the arm is actually commanded to, and
 what `hcr-fw` reports back. `JointConfig.min/maxAngleDeg` are therefore directly comparable with the
 firmware's own limits, which is what makes the table below a check rather than a conversion exercise.
 
-Firmware limits are `AXES` in `hcr-fw/hcr-gateway/src/robot/axis_config.rs`, converted from tenths of a
+Firmware limits are `AXES` in `hcr-firmware/hcr-gateway/src/robot/axis_config.rs`, converted from tenths of a
 degree. Firmware startup and `/api/home` set all five axes to 90°. The desktop Home button and the
 start of a hardware plan both send X/Y/Z/B at 90° and E open at 50° through `/api/angles`. Hardware
 playback then waits 1.5 seconds before the next command.
 
-| Simulator joint | Servo range | Geometric | Axis | Firmware travel | Status |
+Electron's **ARM → Connect** reads `GET /health` and `GET /api/angles` directly from the gateway.
+The gateway reports commanded angles, not shaft measurements. A Servo write such as
+`GET /api/angles?E=82.5` returns all five angles. Invalid angle syntax gives HTTP 400;
+an out-of-range target gives 422. The scoring backend receives the program separately.
+
+| Simulator joint | Challenge range | Geometric offset at 90° | Axis | Firmware travel | GPIO |
 | --- | --- | --- | --- | --- | --- |
-| `baseYaw` | 30…150 | −60…60 | `X` | 0…180 | ✅ fits, 30° margin each side |
-| `shoulder` | 30…150 | −20…100 (centre 90, offset 40) | `Y` | 0…180 | ✅ fits, 30° margin each side |
-| `elbow` | 17.5…162.5 | −135…10 (centre 90, offset −62.5) | `Z` | 0…180 | ✅ fits, 17.5° margin each side |
-| `wrist` | 0…180 | −90…90 | `B` | 0…180 | ✅ fits exactly — **no margin** |
-| `shoulderRoll` | — | −45…45 | *(none)* | — | ❌ **no hardware axis** |
-| — | — | — | `E` (gripper) | 45…100 | Fixed open target in the simulator |
+| `baseYaw` | 30…150 | −45 | `X` | 0…180 | 5 |
+| `shoulder` | 30…150 | 70 | `Y` | 0…180 | 4 |
+| `elbow` | 17.5…162.5 | 10 | `Z` | 0…180 | 0 |
+| `wrist` | 0…180 | −80 | `B` | 0…180 | 16 |
+| `gripper` | 45…100 | jaw opening only | `E` | 45…100 | 14 |
 
 The conversion is a single affine map, defined once in `AxisConfig::to_servo_deg`
 ([`schema/hcr_v1.rs`](schema/hcr_v1.rs)):
@@ -89,19 +93,11 @@ fails in CI. That matters more than it used to: the Cutter Grid planner searches
 limits, because that is where the reach is, so a range overstating the hardware produces certified
 trajectories the arm cannot fly.
 
-**`wrist` was the third mismatch and is now resolved.** It used to span −100…100 geometric, which needs 200°
-of travel from a 180° servo; the arm would have clamped and silently disagreed with the screen at the
-extremes. It is now −90…90, the full servo throw and no more. Two other axes have no direct mapping:
-
-1. **`shoulderRoll` has no hardware axis.** Either constrain hardware-bound challenges to
-   `shoulderRoll = 0`, add a sixth servo (`T` on GPIO 12 is free, and `ss` is configurable), or mark
-   roll-using challenges simulation-only.
-2. **Desktop Home commands the gripper `E` open.** The simulator shows the same 50° target without a
-   programmable E joint; `servo_travel.rs` asserts that no joint claims it. Cutter Grid still models
-   cutting by tool contact.
-
-`hardwareCompatible` in `ChallengeMeta` is computed from these rules at generation time, so the qbank never
-serves a physically impossible challenge to a hardware-backed session.
+`robotConfig.joints` is the Cutter Grid kinematic chain. Its `shoulderRoll` has no servo and stays
+at 0° during Servo playback. `robotConfig.gripper` supplies the fifth Servo command, E. It starts
+at 50° and contributes to command count and simulated time (60°/s). The fingers move without
+changing the tool centre, contact sphere or certified Grid trajectories. The geometric offsets
+and visual jaw travel are model parameters, not measurements of a physical arm.
 
 **Timing will not match.** The simulator models 45–75 °/s per joint; the kit runs at ~100 °/s with a blocking
 delay. `ProgramMetrics.estimatedDurationMs` is a *simulation* quantity used for the Time score — it must not

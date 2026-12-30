@@ -782,7 +782,7 @@ pub enum AxisId { X, Y, Z, B, E, T }
 #[serde(rename_all = "camelCase")]
 pub struct AxisConfig {
     pub axis: AxisId,
-    /// `None` for hardware-only axes (the gripper `E` has no simulator counterpart).
+    /// `None` for hardware-only axes. Axis `E` maps to `gripper`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub joint_id: Option<JointId>,
     pub min_deg: f64,

@@ -75,8 +75,7 @@ impl<'a> RobotController<'a> {
         Self {
             robot_config,
             config_by_id: robot_config
-                .joints
-                .iter()
+                .command_joints()
                 .map(|joint| (joint.id.as_str(), joint))
                 .collect(),
             voxel_config,

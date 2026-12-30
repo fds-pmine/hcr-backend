@@ -29,6 +29,7 @@ fn prototype() -> ChallengeDefinition {
         name: "Prototype".into(),
         description: String::new(),
         robot_config: RobotConfig {
+            gripper: None,
             joints: vec![
                 joint("baseYaw", Axis::Y, -60.0, 60.0, -45.0, 60.0),
                 joint("shoulderRoll", Axis::X, -45.0, 45.0, 0.0, 45.0),

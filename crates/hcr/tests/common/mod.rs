@@ -26,6 +26,7 @@ pub fn challenge(id: &str, version: u32, difficulty: f64) -> ChallengeDefinition
             name: format!("Challenge {id}"),
             description: "test".into(),
             robot_config: RobotConfig {
+                gripper: None,
                 joints: vec![
                     joint("baseYaw", Axis::Y, -60.0, 60.0, -45.0, 60.0),
                     joint("shoulderRoll", Axis::X, -45.0, 45.0, 0.0, 45.0),

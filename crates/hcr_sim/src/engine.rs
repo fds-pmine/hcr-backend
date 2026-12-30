@@ -72,7 +72,7 @@ pub fn replay(
 ) -> Result<ReplayOutcome, SimError> {
     let commands = expand_program(program, options.command_limit)?;
     let estimated_duration_ms =
-        estimate_program_duration(&commands, &challenge.robot_config.joints)?;
+        estimate_program_duration(&commands, challenge.robot_config.command_joints())?;
 
     // Kept alongside the mutable set: completion is scored on the cut, so the
     // starting hairstyle has to survive the run that carves it.

@@ -79,7 +79,7 @@ pub enum ServoAxisId {
     Z,
     /// Wrist balance. `wrist`.
     B,
-    /// Gripper servo. The app holds it open without a programmable simulation joint.
+    /// Gripper servo. Desktop Home commands it open at 50°.
     E,
 }
 
@@ -158,10 +158,24 @@ pub struct RobotGeometryConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RobotConfig {
-    /// Ordered joint definitions.
+    /// Kinematic chain used by Cutter Grid, including simulated shoulder roll.
     pub joints: Vec<JointConfig>,
+    /// E changes jaw opening without moving the tool centre.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gripper: Option<JointConfig>,
     /// Arm geometry.
     pub geometry: RobotGeometryConfig,
+}
+
+impl RobotConfig {
+    /// Programmable joints. Legacy geometric challenges have no servo mappings.
+    pub fn command_joints(&self) -> impl Iterator<Item = &JointConfig> {
+        let geometric = self.gripper.is_none() && self.joints.iter().all(|j| j.servo.is_none());
+        self.joints
+            .iter()
+            .filter(move |joint| geometric || joint.servo.is_some())
+            .chain(&self.gripper)
+    }
 }
 
 /// Voxel lattice placement and the head ellipsoid.
