@@ -462,9 +462,27 @@ fn peer_close_is_echoed_and_completes_the_handshake() {
 }
 
 #[test]
+fn oversized_control_frames_leave_the_session_open_and_outbound_intact() {
+    let mut session = WsSession::default();
+    session.ping(&[1; 125]).unwrap();
+    assert!(matches!(session.ping(&[2; 126]), Err(WsError::InvalidControlFrame(_))));
+    assert!(matches!(
+        session.send_close(CLOSE_NORMAL, &"é".repeat(62)),
+        Err(WsError::InvalidControlFrame(_))
+    ));
+    let ping = session.take_outbound();
+    assert_eq!(ping.len(), 127);
+    assert_eq!(&ping[..2], &[0x80 | PING, 125]);
+    session.send_close(CLOSE_NORMAL, &"夹".repeat(41)).unwrap();
+    let close = session.take_outbound();
+    assert_eq!(&close[..2], &[0x80 | CLOSE, 125]);
+    assert_eq!(&close[4..], "夹".repeat(41).as_bytes());
+}
+
+#[test]
 fn writes_after_close_are_dropped() {
     let mut session = WsSession::default();
-    session.send_close(CLOSE_NORMAL, "done");
+    session.send_close(CLOSE_NORMAL, "done").unwrap();
     let _ = session.take_outbound();
 
     session.write(b"too late");

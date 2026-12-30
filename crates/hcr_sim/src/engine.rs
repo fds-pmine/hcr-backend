@@ -104,13 +104,6 @@ pub fn replay(
             break;
         }
 
-        // Capture the source block before advancing: on collision the executor's
-        // cursor still points at the offending command, but reading it after the
-        // borrow ends keeps the borrow checker happy and the attribution correct.
-        let pending_block_id = executor
-            .current_command()
-            .map(|c| c.source_block_id().to_string());
-
         let result = executor.advance(options.tick_ms, &mut controller)?;
 
         simulated_ms += result.consumed_ms;
@@ -134,7 +127,10 @@ pub fn replay(
                 reason: TerminalReason::HeadCollision,
                 joint_id: Some(blocked.joint_id),
                 safe_angle_deg: Some(blocked.safe_angle_deg),
-                source_block_id: pending_block_id,
+                // A tick can finish several commands before stopping at the blocked one.
+                source_block_id: executor
+                    .current_command()
+                    .map(|c| c.source_block_id().to_string()),
                 part_label: Some(blocked.part.label().to_string()),
             };
             break;

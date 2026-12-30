@@ -9,7 +9,7 @@ use alloc::vec::Vec;
 
 use crate::codec::{Decoder, Event};
 use crate::error::{CloseFrame, WsError, WsResult};
-use crate::frame::{OpCode, encode_server_frame};
+use crate::frame::{MAX_CONTROL_PAYLOAD, OpCode, encode_server_frame};
 
 /// Normal closure (RFC 6455 §7.4.1).
 pub const CLOSE_NORMAL: u16 = 1000;
@@ -58,7 +58,7 @@ impl WsSession {
                 Event::Data(mut payload) => self.inbound.append(&mut payload),
                 // A pong must echo the ping's application data (RFC 6455 §5.5.3).
                 Event::Ping(payload) => {
-                    encode_server_frame(OpCode::Pong, &payload, &mut self.outbound)
+                    encode_server_frame(OpCode::Pong, &payload, &mut self.outbound)?
                 }
                 // Unsolicited pongs are legal and simply ignored (§5.5.3).
                 Event::Pong(_) => {}
@@ -67,7 +67,7 @@ impl WsSession {
                     if !self.close_sent {
                         // Echo the peer's status code where it gave one.
                         let code = frame.as_ref().map_or(CLOSE_NORMAL, |f| f.code);
-                        self.send_close(code, "");
+                        self.send_close(code, "")?;
                     }
                     break;
                 }
@@ -95,33 +95,39 @@ impl WsSession {
         if self.close_sent {
             return;
         }
-        encode_server_frame(OpCode::Binary, payload, &mut self.outbound);
+        encode_server_frame(OpCode::Binary, payload, &mut self.outbound)
+            .expect("binary frames are not control frames");
     }
 
-    /// Queue a ping.
-    pub fn ping(&mut self, payload: &[u8]) {
+    /// Queue a ping, rejecting payloads longer than 125 bytes.
+    pub fn ping(&mut self, payload: &[u8]) -> WsResult<()> {
         if self.close_sent {
-            return;
+            return Ok(());
         }
-        encode_server_frame(OpCode::Ping, payload, &mut self.outbound);
+        encode_server_frame(OpCode::Ping, payload, &mut self.outbound)
     }
 
-    /// Begin the closing handshake.
-    pub fn send_close(&mut self, code: u16, reason: &str) {
+    /// Begin the closing handshake. The two-byte code leaves 123 UTF-8 bytes.
+    pub fn send_close(&mut self, code: u16, reason: &str) -> WsResult<()> {
         if self.close_sent {
-            return;
+            return Ok(());
         }
+        let mut payload = [0; MAX_CONTROL_PAYLOAD];
+        if reason.len() > payload.len() - 2 {
+            return Err(WsError::InvalidControlFrame("close reason exceeds 123 bytes"));
+        }
+        let len = 2 + reason.len();
+        payload[..2].copy_from_slice(&code.to_be_bytes());
+        payload[2..len].copy_from_slice(reason.as_bytes());
+        encode_server_frame(OpCode::Close, &payload[..len], &mut self.outbound)?;
         self.close_sent = true;
-
-        let mut payload = Vec::with_capacity(2 + reason.len());
-        payload.extend_from_slice(&code.to_be_bytes());
-        payload.extend_from_slice(reason.as_bytes());
-        encode_server_frame(OpCode::Close, &payload, &mut self.outbound);
+        Ok(())
     }
 
     /// Close in response to a protocol failure, using the error's own code.
     pub fn send_close_for(&mut self, error: &WsError) {
-        self.send_close(error.close_code(), "");
+        self.send_close(error.close_code(), "")
+            .expect("an empty close reason always fits");
     }
 
     /// Take the bytes queued for the socket.

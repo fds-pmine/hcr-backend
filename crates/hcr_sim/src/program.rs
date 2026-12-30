@@ -46,7 +46,12 @@ fn append_nodes(
 ) -> Result<(), SimError> {
     for node in nodes {
         match node {
-            ProgramNode::Repeat { count, body, .. } => {
+            ProgramNode::Repeat {
+                count,
+                body,
+                source_block_id,
+            } => {
+                check_id(source_block_id)?;
                 for _ in 0..*count {
                     let before = commands.len();
                     append_nodes(body, limit, commands)?;

@@ -180,9 +180,9 @@ Device telemetry mirroring for a physical arm follows the same rule: it flows th
 
 ## 9. Grading
 
-At close, every counted submission already has an authoritative replay result (cached by
-`(challengeId, challengeVersion, programHash)`, [`04`](04-SERVICE.md) §6). Grading is therefore a sort, not
-a compute:
+The server registers each submission before replay. After `closesAt`, the room stays in
+`grading` until every registered replay finishes, fails or is cancelled. Results and rematches
+are unavailable during that interval. Ranking uses receipt time, never replay completion time.
 
 1. Reject anything received after `closesAt`.
 2. Per player, take the best submission by `rankBy`.
