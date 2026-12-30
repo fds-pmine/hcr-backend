@@ -34,6 +34,18 @@ const VECTORS: &str = include_str!("../assets/vectors.json");
 /// wider one, while these eight differ in kind.
 const LESSONS: &str = include_str!("../assets/lessons.json");
 
+pub(crate) const GRIPPER_VERSION: u32 = 2;
+
+// The nine authored tasks share geometry, targets and scoring across versions.
+// Only v1 programs may command shoulder roll; only v2 programs may command E.
+fn insert_authored(catalog: &CatalogStore, dto: ChallengeDefinitionDto) {
+    let mut legacy = dto.clone();
+    legacy.meta.version = 1;
+    legacy.challenge.robot_config.gripper = None;
+    catalog.insert(legacy).expect("seed legacy challenge");
+    catalog.insert(dto).expect("seed gripper challenge");
+}
+
 /// Difficulty for each lesson, in the order the fixture lists them.
 ///
 /// A deliberate ladder rather than a measurement: lessons 1-4 are one sweep of
@@ -97,11 +109,12 @@ pub fn seed_catalog_with(generated: usize) -> Arc<CatalogStore> {
     let shipped: ChallengeDefinition =
         serde_json::from_value(vectors["challenge"].clone()).expect("challenge parses");
 
-    catalog
-        .insert(ChallengeDefinitionDto {
+    insert_authored(
+        &catalog,
+        ChallengeDefinitionDto {
             challenge: shipped.clone(),
             meta: ChallengeMeta {
-                version: 1,
+                version: GRIPPER_VERSION,
                 irt: ItemParameters {
                     discrimination: 1.2,
                     difficulty: 0.0,
@@ -120,8 +133,8 @@ pub fn seed_catalog_with(generated: usize) -> Arc<CatalogStore> {
                 // generated, and the generator produces no profile.
                 programming_modes: vec![ProgrammingMode::Servo, ProgrammingMode::CutterGrid],
             },
-        })
-        .expect("seed shipped challenge");
+        },
+    );
 
     // The eight authored lessons. `Online` with a response count, because an
     // adaptive session refuses `Provisional` items on purpose (`Bank::
@@ -138,11 +151,12 @@ pub fn seed_catalog_with(generated: usize) -> Arc<CatalogStore> {
             .get(index)
             .copied()
             .unwrap_or(0.0);
-        catalog
-            .insert(ChallengeDefinitionDto {
+        insert_authored(
+            &catalog,
+            ChallengeDefinitionDto {
                 challenge,
                 meta: ChallengeMeta {
-                    version: 1,
+                    version: GRIPPER_VERSION,
                     irt: ItemParameters {
                         discrimination: 1.1,
                         difficulty,
@@ -166,8 +180,8 @@ pub fn seed_catalog_with(generated: usize) -> Arc<CatalogStore> {
                         ProgrammingMode::CutterGrid,
                     ],
                 },
-            })
-            .expect("seed lesson challenge");
+            },
+        );
     }
 
     // The demonstration three are promoted to `Online` to stand in for items

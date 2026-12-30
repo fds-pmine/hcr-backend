@@ -168,12 +168,11 @@ pub struct RobotConfig {
 }
 
 impl RobotConfig {
-    /// Programmable joints. Legacy geometric challenges have no servo mappings.
+    /// Pre-gripper programs could address the whole chain, including shoulder roll.
     pub fn command_joints(&self) -> impl Iterator<Item = &JointConfig> {
-        let geometric = self.gripper.is_none() && self.joints.iter().all(|j| j.servo.is_none());
         self.joints
             .iter()
-            .filter(move |joint| geometric || joint.servo.is_some())
+            .filter(|joint| self.gripper.is_none() || joint.servo.is_some())
             .chain(&self.gripper)
     }
 }

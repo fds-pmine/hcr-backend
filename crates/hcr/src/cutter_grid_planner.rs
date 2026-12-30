@@ -38,7 +38,6 @@ pub const CUTTER_GRID_RUST_PLANNER_BUILD: &str = crate::replay::ENGINE_VERSION;
 const BUNDLED_NEAT_SHORT_PROFILE_V4: &str =
     include_str!("../assets/cutter-grid-profile-v4.json");
 const BUNDLED_NEAT_SHORT_CHALLENGE_ID: &str = "neat-short-cap";
-const BUNDLED_NEAT_SHORT_CHALLENGE_VERSION: u32 = 1;
 
 type ProfileKey = (String, u32, String);
 
@@ -69,12 +68,14 @@ impl CutterGridProfileRegistry {
 
     /// Decode and register the checked-in V4 certification asset.
     pub fn register_bundled_neat_short_profile(&self) -> ServiceResult<()> {
-        let profile = serde_json::from_str(BUNDLED_NEAT_SHORT_PROFILE_V4).map_err(|_| {
+        let profile: CutterGridProfileV4 = serde_json::from_str(BUNDLED_NEAT_SHORT_PROFILE_V4).map_err(|_| {
             ServiceError::Internal("bundled Cutter Grid V4 Profile cannot be decoded")
         })?;
+        // Gripper travel leaves the certified Cutter Grid geometry unchanged.
+        self.register(BUNDLED_NEAT_SHORT_CHALLENGE_ID, 1, profile.clone())?;
         self.register(
             BUNDLED_NEAT_SHORT_CHALLENGE_ID,
-            BUNDLED_NEAT_SHORT_CHALLENGE_VERSION,
+            crate::seed::GRIPPER_VERSION,
             profile,
         )
     }

@@ -73,6 +73,7 @@ non-browser tooling (curl, CI, load tests) has a path in. It carries envelope me
 ```text
 GET  /api/v1/challenges                → ChallengeSummary[]   (ordered; see below)
 GET  /api/v1/challenges/{id}           → ChallengeDefinitionDto
+GET  /api/v1/challenges/{id}/{version} → ChallengeDefinitionDto (pinned)
 POST /api/v1/score                     → ScoreResult          (ScoreProvider parity)
 POST /api/v1/cutter-grid/plans         → CutterGridPlanResponseV1
 POST /api/v1/submissions               → SubmissionAccepted | SubmissionResult
@@ -93,6 +94,15 @@ GET  /api/v1/matches/{id}/results      → MatchResults            (409 until cl
 
 POST /api/v1/usage/lessons             → LessonEventAck          (client-asserted, §9)
 ```
+
+Pin the `version` from the listing (default 1 for older servers) when opening a room.
+For practice, fetch the exact version supplied by `NextItem`. The nine authored
+challenges retain v1 for historical replay (`shoulderRoll`, no `gripper`); v2
+uses X/Y/Z/B/E, with `gripper` starting at 50° and no programmable roll.
+Cap Trim generator v4 uses `cap-trim-v4-{seed}` because removing roll changes
+the target. Replay older generated items with their archived v3 definition or
+rebuild them from the v1 prototype and recorded parameters. Never relabel a v3
+submission as v4.
 
 `POST /api/v1/usage/lessons` is the one route whose body the service cannot check. The lessons run
 and score in the browser, so there is nothing here to replay against: it records what the client

@@ -7,8 +7,55 @@
 //! whose difficulties all sit in one place cannot adapt however many items it
 //! holds.
 
-use hcr::seed::seed_catalog;
+use hcr::seed::{seed_catalog, seed_catalog_with};
 use hcr_contract::*;
+use hcr_qbank::{CapTrimGenerator, ChallengeGenerator};
+use hcr_sim::{ReplayOptions, SimError, replay};
+
+#[test]
+fn authored_versions_replay_their_original_command_sets() {
+    let catalog = seed_catalog_with(0);
+    let listed = catalog.list().unwrap();
+    assert_eq!(listed.len(), 9);
+    for item in listed {
+        assert_eq!(item.version, 2);
+        let legacy = catalog.get(&item.id, Some(1)).unwrap();
+        let latest = catalog.get(&item.id, None).unwrap();
+        assert_eq!(latest.meta.version, item.version);
+        let run = |dto: &ChallengeDefinitionDto, joint: &str, angle| {
+            let program = Program {
+                nodes: vec![ProgramNode::SetJointAngle {
+                    joint_id: joint.into(),
+                    angle_deg: angle,
+                    source_block_id: "move".into(),
+                }],
+                source_block_count: 1,
+            };
+            replay(&dto.challenge, &program, ReplayOptions::default())
+        };
+        assert!(run(&legacy, "shoulderRoll", 0.0).is_ok());
+        assert!(matches!(run(&legacy, "gripper", 80.0), Err(SimError::UnknownJoint { .. })));
+        assert!(matches!(run(&latest, "shoulderRoll", 0.0), Err(SimError::UnknownJoint { .. })));
+        assert_eq!(run(&latest, "gripper", 80.0).unwrap().metrics.estimated_duration_ms, 500.0);
+    }
+}
+
+#[test]
+fn generated_targets_do_not_reuse_legacy_ids_or_provenance() {
+    let catalog = seed_catalog_with(0);
+    let generator = |version| {
+        let dto = catalog.get("neat-short-cap", Some(version)).unwrap();
+        CapTrimGenerator::new(dto.challenge.clone())
+    };
+    let old = generator(1);
+    let new = generator(2);
+    let params = old.family().sample(0);
+    let a = old.generate(0, &params).unwrap();
+    let b = new.generate(0, &params).unwrap();
+    assert_ne!(a.target_hair.voxels, b.target_hair.voxels);
+    assert_ne!(a.id, b.id);
+    assert_ne!(old.family().version, new.family().version);
+}
 
 /// Items an adaptive session may actually measure with.
 fn measurable(catalog: &hcr::catalog::CatalogStore, mode: ProgrammingMode) -> Vec<(String, f64)> {
