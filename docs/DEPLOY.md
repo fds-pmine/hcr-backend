@@ -81,7 +81,11 @@ everything else is a few maps. Two shared cores and 512 MB is ample.
 
 ### Build
 
+This workspace does not check in `Cargo.lock`. Run `cargo fetch` on a fresh checkout
+or after manifest changes, then retain the resolved lockfile with the build.
+
 ```sh
+cargo fetch &&
 cargo build --locked --release -p hcr --features hotaru --bin hcr-server
 sudo install -m0755 target/release/hcr-server /usr/local/bin/
 ```
@@ -111,6 +115,7 @@ Then put a reverse proxy in front — see §2.1 (nginx/aaPanel) or §2.2 (Caddy)
 ### Re-install
 
 ``````bash
+cargo fetch &&
 cargo build --locked --release -p hcr --features hotaru --bin hcr-server
 sudo install -m0755 target/release/hcr-server /usr/local/bin/
 sudo systemctl restart hcr-server
