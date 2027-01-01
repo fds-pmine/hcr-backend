@@ -53,6 +53,7 @@ async fn distinct_challenges(
         // walk only advances if each one is actually answered.
         let submission_id = format!("p-{round}");
         let mut request = submit(&submission_id, &item.challenge_id);
+        request.challenge_version = item.challenge_version;
         request.session_id = Some(session_id.into());
         service.create_submission(request).await.unwrap_or_else(|e| {
             panic!("{} was served but cannot be submitted: {e:?}", item.challenge_id)

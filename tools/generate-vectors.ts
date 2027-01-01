@@ -75,7 +75,7 @@ interface Case {
 const CASES: Case[] = [
   {
     id: 'safe-single-joint',
-    note: 'baseYaw 45 -> 30 (geometric -45 -> -60), entirely inside the head-safe band',
+    note: 'baseYaw 90 -> 30, entirely inside the head-safe band',
     program: program([setAngle('baseYaw', 30, 'a')], 1),
   },
   {
@@ -86,12 +86,12 @@ const CASES: Case[] = [
   {
     id: 'zero-duration-move',
     note: 'target equals the current angle; pins the durationMs === 0 branch',
-    program: program([setAngle('baseYaw', 45, 'a')], 1),
+    program: program([setAngle('baseYaw', 90, 'a')], 1),
   },
   {
     id: 'head-collision',
-    note: 'baseYaw sweeps toward geometric 0 and drives the elbow into the head',
-    program: program([setAngle('baseYaw', 90, 'a')], 1),
+    note: 'face the head and lower the shoulder into a collision',
+    program: program([setAngle('baseYaw', 135, 'a'), setAngle('shoulder', 30, 'b')], 2),
   },
   {
     id: 'repeat-expansion',
@@ -109,49 +109,39 @@ const CASES: Case[] = [
   },
   {
     id: 'multi-axis',
-    note: 'all five joints move; exercises the full kinematic chain',
+    note: 'all five firmware axes move, including the gripper',
     program: program(
       [
         setAngle('baseYaw', 35, 'a'),
         setAngle('shoulder', 70, 'b'),
         setAngle('elbow', 32.5, 'c'),
         setAngle('wrist', 50, 'd'),
-        // Simulation-only joint, so this one stays geometric.
-        setAngle('shoulderRoll', 20, 'e'),
+        setAngle('gripper', 82.5, 'e'),
       ],
       5,
     ),
   },
   {
     id: 'starter-program',
-    note: "the challenge's shipped starter workspace — raises the arm to the hair and sweeps",
-    program: program(
-      [
-        setAngle('shoulderRoll', 15, 'starter-shoulder-roll'),
-        setAngle('shoulder', 130, 'starter-shoulder'),
-        setAngle('elbow', 152.5, 'starter-elbow'),
-        setAngle('wrist', 10, 'starter-wrist'),
-        setAngle('baseYaw', 145, 'starter-base-sweep'),
-      ],
-      5,
-    ),
+    note: "the challenge's shipped starter workspace — sweep X from Home",
+    program: program([setAngle('baseYaw', 150, 'starter-base-sweep')], 1),
   },
   {
     id: 'starter-then-repeat-sweep',
-    note: 'starter pose, then repeated sweeps; removes more hair and raises program cost',
+    note: 'repeat sweeps and change E across its entire range',
     program: program(
       [
-        setAngle('shoulderRoll', 15, 'a'),
-        setAngle('shoulder', 130, 'b'),
-        setAngle('elbow', 152.5, 'c'),
-        setAngle('wrist', 10, 'd'),
+        setAngle('baseYaw', 150, 'a'),
         repeat(
           3,
-          [setAngle('baseYaw', 145, 'e'), setAngle('baseYaw', 35, 'f')],
+          [
+            setAngle('gripper', 100, 'b'), setAngle('baseYaw', 35, 'c'),
+            setAngle('gripper', 45, 'd'), setAngle('baseYaw', 150, 'e'),
+          ],
           'r',
         ),
       ],
-      7,
+      6,
     ),
   },
   {

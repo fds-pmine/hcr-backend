@@ -3,8 +3,7 @@
 //! Every joint angle on the wire is **servo degrees** — what the arm is actually
 //! commanded to. So a challenge may configure any range it likes and the
 //! simulator will happily fly it, right up until the same program is sent to the
-//! hardware, where the gateway clamps it (`hcr-fw/hcr-gateway/src/robot/`
-//! `controller.rs`) and the arm silently stops agreeing with the screen.
+//! hardware, where the gateway rejects the request with HTTP 422.
 //!
 //! That failure is nasty because it is invisible in every test that does not
 //! involve a physical arm: the simulation is self-consistent, the score is
@@ -15,11 +14,12 @@
 //! limits — that is where the reach is — so a range that overstates the hardware
 //! produces certified trajectories the arm cannot fly.
 
-use hcr_contract::{ChallengeDefinition, ServoAxisId};
+use hcr_contract::{ChallengeDefinition, Program, ProgramNode, ServoAxisId};
+use hcr_sim::{ReplayOptions, SimError, replay};
 
 const VECTORS: &str = include_str!("fixtures/vectors.json");
 
-/// `AXES` in `hcr-fw/hcr-gateway/src/robot/axis_config.rs`, converted from the
+/// `AXES` in `hcr-firmware/hcr-gateway/src/robot/axis_config.rs`, converted from the
 /// firmware's tenths of a degree.
 ///
 /// Transcribed rather than shared: the firmware is a separate repository built
@@ -35,13 +35,36 @@ struct ServoTravel {
 }
 
 const FIRMWARE_AXES: [ServoTravel; 5] = [
-    ServoTravel { axis: ServoAxisId::X, minimum_deg: 0.0, maximum_deg: 180.0, home_deg: 90.0 },
-    ServoTravel { axis: ServoAxisId::Y, minimum_deg: 0.0, maximum_deg: 180.0, home_deg: 90.0 },
-    ServoTravel { axis: ServoAxisId::Z, minimum_deg: 0.0, maximum_deg: 180.0, home_deg: 90.0 },
-    ServoTravel { axis: ServoAxisId::B, minimum_deg: 0.0, maximum_deg: 180.0, home_deg: 90.0 },
-    // The cutter. Deliberately unmapped in the simulator — SPEC v0.3 keeps
-    // scissor actuation out of the first version — so no joint should claim it.
-    ServoTravel { axis: ServoAxisId::E, minimum_deg: 45.0, maximum_deg: 100.0, home_deg: 90.0 },
+    ServoTravel {
+        axis: ServoAxisId::X,
+        minimum_deg: 0.0,
+        maximum_deg: 180.0,
+        home_deg: 90.0,
+    },
+    ServoTravel {
+        axis: ServoAxisId::Y,
+        minimum_deg: 0.0,
+        maximum_deg: 180.0,
+        home_deg: 90.0,
+    },
+    ServoTravel {
+        axis: ServoAxisId::Z,
+        minimum_deg: 0.0,
+        maximum_deg: 180.0,
+        home_deg: 90.0,
+    },
+    ServoTravel {
+        axis: ServoAxisId::B,
+        minimum_deg: 0.0,
+        maximum_deg: 180.0,
+        home_deg: 90.0,
+    },
+    ServoTravel {
+        axis: ServoAxisId::E,
+        minimum_deg: 45.0,
+        maximum_deg: 100.0,
+        home_deg: 90.0,
+    },
 ];
 
 fn shipped_challenge() -> ChallengeDefinition {
@@ -61,7 +84,7 @@ fn travel_for(axis: ServoAxisId) -> &'static ServoTravel {
 fn every_mapped_joint_fits_inside_its_servo() {
     let challenge = shipped_challenge();
 
-    for joint in &challenge.robot_config.joints {
+    for joint in challenge.robot_config.command_joints() {
         let Some(servo) = &joint.servo else {
             // Simulation-only joints (`shoulderRoll`) have no servo to exceed.
             continue;
@@ -102,7 +125,7 @@ fn no_two_joints_share_a_servo() {
     let challenge = shipped_challenge();
     let mut claimed: Vec<ServoAxisId> = Vec::new();
 
-    for joint in &challenge.robot_config.joints {
+    for joint in challenge.robot_config.command_joints() {
         if let Some(servo) = &joint.servo {
             assert!(
                 !claimed.contains(&servo.axis),
@@ -115,42 +138,79 @@ fn no_two_joints_share_a_servo() {
     }
 }
 
-/// The cutter axis stays unclaimed while scissors are out of scope.
-///
-/// If this ever fails it is probably intentional — someone added the cutter — and
-/// the fix is to delete this test along with the prohibition it encodes, not to
-/// work around it.
 #[test]
-fn the_cutter_axis_is_not_driven_by_a_joint() {
+fn servo_commands_match_the_five_firmware_axes() {
     let challenge = shipped_challenge();
-
-    for joint in &challenge.robot_config.joints {
-        if let Some(servo) = &joint.servo {
-            assert_ne!(
-                servo.axis,
-                ServoAxisId::E,
-                "{} drives the cutter servo, which the first version does not simulate",
-                joint.id,
-            );
-        }
-    }
+    let axes: Vec<_> = challenge
+        .robot_config
+        .command_joints()
+        .map(|joint| (joint.id.as_str(), joint.servo.unwrap().axis))
+        .collect();
+    assert_eq!(
+        axes,
+        [
+            ("baseYaw", ServoAxisId::X),
+            ("shoulder", ServoAxisId::Y),
+            ("elbow", ServoAxisId::Z),
+            ("wrist", ServoAxisId::B),
+            ("gripper", ServoAxisId::E),
+        ]
+    );
 }
 
-/// Electron relies on one firmware-wide Home value before entering a
-/// challenge-specific pose. Cover E explicitly too: it has no simulated joint,
-/// so the mapping-centre test below cannot otherwise detect its Home drifting.
+#[test]
+fn replay_checks_gripper_travel_and_rejects_grid_roll() {
+    let challenge = shipped_challenge();
+    let run = |id: &str, angle_deg| {
+        let program = Program {
+            source_block_count: 1,
+            nodes: vec![ProgramNode::SetJointAngle {
+                joint_id: id.into(),
+                angle_deg,
+                source_block_id: "test".into(),
+            }],
+        };
+        replay(&challenge, &program, ReplayOptions::default())
+    };
+    for angle in [45.0, 100.0] {
+        let outcome = run("gripper", angle).unwrap();
+        assert_eq!(outcome.metrics.executed_command_count, 1);
+        assert_eq!(
+            outcome.remaining_voxels.len(),
+            challenge.initial_hair.voxels.len()
+        );
+        assert_eq!(
+            outcome.metrics.estimated_duration_ms,
+            (angle - 50.0).abs() / 60.0 * 1000.0
+        );
+    }
+    assert!(matches!(
+        run("gripper", 44.9),
+        Err(SimError::AngleOutOfRange { .. })
+    ));
+    assert!(matches!(
+        run("gripper", 100.1),
+        Err(SimError::AngleOutOfRange { .. })
+    ));
+    assert!(matches!(
+        run("shoulderRoll", 15.0),
+        Err(SimError::UnknownJoint { .. })
+    ));
+}
+
+/// The firmware homes all axes at 90°, including the gripper.
 #[test]
 fn every_firmware_axis_homes_at_ninety_degrees() {
     for travel in &FIRMWARE_AXES {
         assert_eq!(
             travel.home_deg, 90.0,
-            "servo {:?} homes at {}° instead of the Electron contract's 90°",
+            "servo {:?} homes at {}° instead of the firmware contract's 90°",
             travel.axis, travel.home_deg,
         );
     }
 }
 
-/// Every servo homes at 90°, and every mapping centres there.
+/// Every simulated servo mapping centres on its axis's firmware Home.
 ///
 /// The mapping's `centerDeg` is the servo angle that `offsetDeg` corresponds to.
 /// If it drifted from the firmware's `home_tenths`, a reset would leave the model
@@ -160,7 +220,7 @@ fn every_firmware_axis_homes_at_ninety_degrees() {
 fn servo_mappings_centre_on_the_firmware_home_position() {
     let challenge = shipped_challenge();
 
-    for joint in &challenge.robot_config.joints {
+    for joint in challenge.robot_config.command_joints() {
         if let Some(servo) = &joint.servo {
             let travel = travel_for(servo.axis);
             assert_eq!(

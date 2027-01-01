@@ -132,6 +132,7 @@ impl CatalogStore {
                     dto.meta.generator.is_some(),
                     ChallengeSummary {
                         id: dto.challenge.id.clone(),
+                        version: dto.meta.version,
                         name: dto.challenge.name.clone(),
                         description: dto.challenge.description.clone(),
                     },

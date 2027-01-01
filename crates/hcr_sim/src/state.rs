@@ -21,6 +21,7 @@ impl JointAngles {
             angles: robot_config
                 .joints
                 .iter()
+                .chain(&robot_config.gripper)
                 .map(|joint| (joint.id.clone(), joint.initial_angle_deg))
                 .collect(),
         }

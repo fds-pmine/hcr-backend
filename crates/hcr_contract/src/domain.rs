@@ -79,8 +79,7 @@ pub enum ServoAxisId {
     Z,
     /// Wrist balance. `wrist`.
     B,
-    /// Cutter open/close. Present on the hardware, deliberately not simulated —
-    /// SPEC v0.3 keeps scissor actuation out of the first version.
+    /// Gripper servo. Desktop Home commands it open at 50°.
     E,
 }
 
@@ -99,7 +98,7 @@ pub enum ServoAxisId {
 pub struct ServoMapping {
     /// Which physical servo this joint drives.
     pub axis: ServoAxisId,
-    /// Servo angle the joint's `offset_deg` lands on. 90° on every axis.
+    /// Servo Home angle the joint's `offset_deg` lands on.
     pub center_deg: f64,
     /// `+1` when the servo turns the same way as the model, `-1` when it opposes.
     pub direction: i8,
@@ -159,10 +158,23 @@ pub struct RobotGeometryConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RobotConfig {
-    /// Ordered joint definitions.
+    /// Kinematic chain used by Cutter Grid, including simulated shoulder roll.
     pub joints: Vec<JointConfig>,
+    /// E changes jaw opening without moving the tool centre.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gripper: Option<JointConfig>,
     /// Arm geometry.
     pub geometry: RobotGeometryConfig,
+}
+
+impl RobotConfig {
+    /// Pre-gripper programs could address the whole chain, including shoulder roll.
+    pub fn command_joints(&self) -> impl Iterator<Item = &JointConfig> {
+        self.joints
+            .iter()
+            .filter(|joint| self.gripper.is_none() || joint.servo.is_some())
+            .chain(&self.gripper)
+    }
 }
 
 /// Voxel lattice placement and the head ellipsoid.

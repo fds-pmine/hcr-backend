@@ -1042,10 +1042,15 @@ impl HcrService {
         request: SubmissionCreate,
         research_consent: bool,
     ) -> ServiceResult<MatchSubmissionAck> {
+        check_client_id("submissionId", &request.submission_id)?;
+        let pending = match self.matches.receive(match_id, player_id, &request.submission_id)? {
+            Ok(pending) => pending,
+            Err(refusal) => return Ok(refusal),
+        };
         let result = self
             .create_submission_for(request, Some(player_id), research_consent)
             .await?;
-        self.matches.submit(match_id, player_id, &result)
+        pending.finish(&result)
     }
 
     /// Final standings, once the round has closed.

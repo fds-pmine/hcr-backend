@@ -193,9 +193,8 @@ The following questions still need an explicit decision:
    `hotaru_core`'s `Channel` trait hardcodes `Send + Sync` instead of the `MaybeSend`/`MaybeSync` markers
    it already ships. This does not block the current backend; see
    [`05-EMBEDDED.md`](05-EMBEDDED.md) §6.
-2. **The `shoulderRoll` mismatch.** The simulator has a `shoulderRoll` joint the physical arm lacks, and the
-   arm has a gripper `E` the simulator lacks. Either constrain hardware-bound challenges to `shoulderRoll = 0`,
-   add a sixth servo, or accept that some challenges are simulation-only. See
+2. **The `shoulderRoll` mismatch.** Servo Angles uses the five hardware axes, including the gripper `E`.
+   Cutter Grid trajectories that require shoulder roll remain simulation-only. See
    [`05-EMBEDDED.md`](05-EMBEDDED.md) §3.
 3. **Partial credit.** HCR tasks produce continuous scores; arona binarizes at 0.5.
    [`03-DYNAMIC-QBANK.md`](03-DYNAMIC-QBANK.md) §2 gives an order-preserving remap as a workaround; the real

@@ -220,8 +220,22 @@ async fn submissions_are_accepted_before_the_deadline_and_refused_after() {
     assert!(inside.accepted);
     assert_eq!(inside.server_received_at, T0 + 59_999);
 
+    clock.advance(1);
+    assert!(service.match_results(&state.match_id).is_err());
+    let at_close = service
+        .submit_to_match(
+            &state.match_id,
+            "alice",
+            submission("at-close", "easy", 1, safe_program()),
+            true,
+        )
+        .await
+        .unwrap();
+    assert!(at_close.accepted);
+    assert_eq!(at_close.server_received_at, T0 + 60_000);
+
     // One millisecond past the close.
-    clock.advance(2);
+    clock.advance(1);
     let outside = service
         .submit_to_match(
             &state.match_id,
@@ -236,6 +250,51 @@ async fn submissions_are_accepted_before_the_deadline_and_refused_after() {
         outside.rejected_reason,
         Some(MatchRejection::AfterDeadline)
     );
+}
+
+#[test]
+fn grading_waits_for_on_time_replay_and_releases_cancelled_attempts() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .max_blocking_threads(1)
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let clock = ManualClock::new(T0);
+        let service = service_at(&clock, 60_000);
+        let id = service.create_match(MatchConfig {
+            min_submit_interval_ms: 2_000,
+            ..config(60_000)
+        }).unwrap().match_id;
+        service.join_match(&id, "alice", "Alice").unwrap();
+        service.start_match(&id).unwrap();
+
+        // Hold the sole blocking worker so both replays queue before the deadline.
+        let (release, wait) = std::sync::mpsc::channel();
+        let gate = tokio::task::spawn_blocking(move || wait.recv());
+        clock.advance(59_999);
+        let submit = |name| service.submit_to_match(
+            &id, "alice", submission(name, "easy", 1, safe_program()), false,
+        );
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        let mut cancelled = Box::pin(submit("cancelled"));
+        assert!(cancelled.as_mut().poll(&mut cx).is_pending());
+        drop(cancelled);
+        let mut retry = Box::pin(submit("retry"));
+        assert!(retry.as_mut().poll(&mut cx).is_pending());
+
+        clock.advance(2);
+        assert_eq!(service.match_state(&id).unwrap().phase, MatchPhase::Grading);
+        assert!(service.match_results(&id).is_err());
+        assert!(service.rematch(&id).is_err());
+        release.send(()).unwrap();
+        gate.await.unwrap().unwrap();
+        let ack = retry.await.unwrap();
+        assert!(ack.accepted);
+        assert_eq!(ack.server_received_at, T0 + 59_999);
+        let results = service.match_results(&id).unwrap();
+        assert_eq!(results.rows[0].submission_id.as_deref(), Some("retry"));
+        assert_eq!(results.rows[0].server_received_at, Some(T0 + 59_999));
+    });
 }
 
 #[tokio::test]

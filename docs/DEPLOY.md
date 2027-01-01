@@ -4,6 +4,10 @@ Public, open to anyone, as an academy experiment. That decision shapes everythin
 below: there is no sign-in, and the guards that matter are the ones that hold
 when strangers can reach the API.
 
+**Servo Angles:** Rebuild the app and restart the updated backend together so
+the catalog and replay engine both support E commands. Desktop Home uses the
+existing firmware's `/api/angles` endpoint.
+
 ## 0. What "no sign-in" means, precisely
 
 `hcr-server` takes the caller's identity from the `X-HCR-Player` header and does
@@ -77,7 +81,11 @@ everything else is a few maps. Two shared cores and 512 MB is ample.
 
 ### Build
 
+This workspace does not check in `Cargo.lock`. Run `cargo fetch` on a fresh checkout
+or after manifest changes, then retain the resolved lockfile with the build.
+
 ```sh
+cargo fetch &&
 cargo build --locked --release -p hcr --features hotaru --bin hcr-server
 sudo install -m0755 target/release/hcr-server /usr/local/bin/
 ```
@@ -107,6 +115,7 @@ Then put a reverse proxy in front — see §2.1 (nginx/aaPanel) or §2.2 (Caddy)
 ### Re-install
 
 ``````bash
+cargo fetch &&
 cargo build --locked --release -p hcr --features hotaru --bin hcr-server
 sudo install -m0755 target/release/hcr-server /usr/local/bin/
 sudo systemctl restart hcr-server
@@ -486,3 +495,16 @@ HCR_API_BASE_URL=https://api.hcr.rs npm test -- tests/integration
 
 It self-skips when the API is unreachable, so a green run with 6 skips means it
 never connected.
+
+### 5.1 Check desktop gripper Home without hardware
+
+Run `node tools/simulate-esp8266.cjs` from `HCR_Simulator_Frontend`, then set
+the desktop **ARM** address to `127.0.0.1:8266`. Save it and click **Connect**.
+For a real gateway, enter its IPv4 address or a `.local` name the computer can
+resolve, optionally followed by `:port`. Port 80 is the default.
+Electron reads `/health` and `/api/angles` directly from the device. The mock
+starts with all five axes at 90°. Clicking desktop **Home** should leave X/Y/Z/B at 90°
+and set E to 50°. Submit a Servo program containing only `X = 120°`; the
+final device report should show X at 120° and E still at 50°. Append
+`E · Gripper = 82.5°` and verify that only E changes in the final report. The mock
+reports commanded angles and cannot check physical gripper travel.

@@ -46,7 +46,12 @@ fn append_nodes(
 ) -> Result<(), SimError> {
     for node in nodes {
         match node {
-            ProgramNode::Repeat { count, body, .. } => {
+            ProgramNode::Repeat {
+                count,
+                body,
+                source_block_id,
+            } => {
+                check_id(source_block_id)?;
                 for _ in 0..*count {
                     let before = commands.len();
                     append_nodes(body, limit, commands)?;
@@ -119,15 +124,13 @@ pub(crate) fn check_id(id: &str) -> Result<(), SimError> {
 /// # Errors
 /// Mirrors the TypeScript validation: unknown joints, out-of-range angles and
 /// negative waits are rejected here rather than at execution time.
-pub fn estimate_program_duration(
+pub fn estimate_program_duration<'a>(
     commands: &[RobotCommand],
-    joints: &[JointConfig],
+    joints: impl IntoIterator<Item = &'a JointConfig>,
 ) -> Result<f64, SimError> {
-    let config_by_id: BTreeMap<&str, &JointConfig> =
-        joints.iter().map(|j| (j.id.as_str(), j)).collect();
-    let mut angles: BTreeMap<&str, f64> = joints
-        .iter()
-        .map(|j| (j.id.as_str(), j.initial_angle_deg))
+    let mut angles: BTreeMap<_, _> = joints
+        .into_iter()
+        .map(|j| (j.id.as_str(), (j, j.initial_angle_deg)))
         .collect();
 
     let mut duration_ms = 0.0_f64;
@@ -145,11 +148,12 @@ pub fn estimate_program_duration(
                 angle_deg,
                 ..
             } => {
-                let config = config_by_id.get(joint_id.as_str()).ok_or_else(|| {
-                    SimError::UnknownJoint {
-                        joint_id: joint_id.clone(),
-                    }
-                })?;
+                let (config, current) =
+                    angles
+                        .get_mut(joint_id.as_str())
+                        .ok_or_else(|| SimError::UnknownJoint {
+                            joint_id: joint_id.clone(),
+                        })?;
 
                 if !angle_deg.is_finite()
                     || *angle_deg < config.min_angle_deg
@@ -163,15 +167,8 @@ pub fn estimate_program_duration(
                     });
                 }
 
-                let current = angles
-                    .get(joint_id.as_str())
-                    .copied()
-                    .ok_or_else(|| SimError::UnknownJoint {
-                        joint_id: joint_id.clone(),
-                    })?;
-
-                duration_ms += ((angle_deg - current).abs() / config.speed_deg_per_sec) * 1000.0;
-                angles.insert(config.id.as_str(), *angle_deg);
+                duration_ms += ((angle_deg - *current).abs() / config.speed_deg_per_sec) * 1000.0;
+                *current = *angle_deg;
             }
         }
     }

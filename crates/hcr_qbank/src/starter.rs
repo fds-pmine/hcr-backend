@@ -150,7 +150,10 @@ pub fn derive_reference(
     let mut blocks: Vec<Block> = REACH_POSE
         .iter()
         .filter_map(|(joint_id, angle)| {
-            let joint = find_joint(joints, joint_id)?;
+            let joint = challenge
+                .robot_config
+                .command_joints()
+                .find(|j| j.id == *joint_id)?;
             Some((
                 format!("starter-{joint_id}"),
                 (*joint_id).to_string(),

@@ -71,7 +71,7 @@ export interface ProgramMetrics {
   estimatedDurationMs: number;
 }
 
-export interface ChallengeSummary { id: string; name: string; description: string }
+export interface ChallengeSummary { id: string; version?: number; name: string; description: string }
 
 export interface ChallengeDefinition {
   id: string;

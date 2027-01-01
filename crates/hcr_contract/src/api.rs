@@ -36,16 +36,23 @@ pub struct ScoreInput {
     pub scoring: ScoringConfig,
 }
 
-/// Catalog listing entry. Identical to the v1 frontend type.
+/// Catalog listing entry for the latest version.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChallengeSummary {
     /// Stable identifier.
     pub id: String,
+    /// Version to pin when selecting this item for a round.
+    #[serde(default = "legacy_version")]
+    pub version: u32,
     /// Display name.
     pub name: String,
     /// Display description.
     pub description: String,
+}
+
+fn legacy_version() -> u32 {
+    1
 }
 
 /// What the browser computed locally. Advisory only.

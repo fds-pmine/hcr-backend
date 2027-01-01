@@ -22,6 +22,7 @@ fn joint(id: &str, axis: Axis, min: f64, max: f64, initial: f64, speed: f64) -> 
 
 fn main() {
     let robot_config = RobotConfig {
+        gripper: None,
         joints: vec![
             joint("baseYaw", Axis::Y, -60.0, 60.0, -45.0, 60.0),
             joint("shoulderRoll", Axis::X, -45.0, 45.0, 0.0, 45.0),

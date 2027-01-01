@@ -72,6 +72,7 @@ struct Room {
     /// Player -> best accepted attempt.
     entries: HashMap<String, Entry>,
     last_submit_at: HashMap<String, u64>,
+    in_flight: usize,
     /// Server time of the last operation on this room, for eviction.
     last_seen: u64,
     /// Every challenge this room has played, oldest first.
@@ -112,10 +113,11 @@ impl Room {
         self.last_seen = self.last_seen.max(now);
 
         if self.state.phase == MatchPhase::Running
-            && self.state.closes_at.is_some_and(|closes| now >= closes)
+            && self.state.closes_at.is_some_and(|closes| now > closes)
         {
-            // Submissions were replayed as they arrived, so grading is a sort,
-            // not a computation — the round moves straight to results.
+            self.state.phase = MatchPhase::Grading;
+        }
+        if self.state.phase == MatchPhase::Grading && self.in_flight == 0 {
             self.state.phase = MatchPhase::Results;
         }
     }
@@ -146,6 +148,36 @@ pub struct MatchRegistry {
     /// Keys the room-code derivation. See [`MatchRegistry::derive_code`].
     /// Per process; codes need not survive a restart.
     code_key: [u8; 32],
+}
+
+/// Keeps the round open for grading without holding its lock across replay.
+pub(crate) struct PendingSubmission<'a> {
+    registry: &'a MatchRegistry,
+    match_id: &'a str,
+    player_id: &'a str,
+    received_at: u64,
+    previous: Option<u64>,
+    accepted: bool,
+}
+
+impl Drop for PendingSubmission<'_> {
+    fn drop(&mut self) {
+        // Replay can fail or its future can be cancelled before a score exists.
+        let Ok(mut rooms) = self.registry.lock() else {
+            return;
+        };
+        let Some(room) = rooms.get_mut(self.match_id) else {
+            return;
+        };
+        room.in_flight -= 1;
+        if !self.accepted && room.last_submit_at.get(self.player_id) == Some(&self.received_at) {
+            if let Some(previous) = self.previous {
+                room.last_submit_at.insert(self.player_id.into(), previous);
+            } else {
+                room.last_submit_at.remove(self.player_id);
+            }
+        }
+    }
 }
 
 impl MatchRegistry {
@@ -238,6 +270,7 @@ impl MatchRegistry {
             players: HashMap::new(),
             entries: HashMap::new(),
             last_submit_at: HashMap::new(),
+            in_flight: 0,
             last_seen: now,
             played: vec![challenge_id],
             results_published: false,
@@ -449,20 +482,32 @@ impl MatchRegistry {
         player_id: &str,
         result: &SubmissionResult,
     ) -> ServiceResult<MatchSubmissionAck> {
-        let now = self.clock.now_ms();
+        match self.receive(match_id, player_id, &result.submission_id)? {
+            Ok(pending) => pending.finish(result),
+            Err(refusal) => Ok(refusal),
+        }
+    }
+
+    pub(crate) fn receive<'a>(
+        &'a self,
+        match_id: &'a str,
+        player_id: &'a str,
+        submission_id: &str,
+    ) -> ServiceResult<Result<PendingSubmission<'a>, MatchSubmissionAck>> {
         let mut rooms = self.lock()?;
+        let now = self.clock.now_ms();
         let room = rooms
             .get_mut(match_id)
             .ok_or_else(|| ServiceError::SessionNotFound(match_id.to_string()))?;
         room.settle(now);
 
         let refuse = |reason: MatchRejection| {
-            Ok(MatchSubmissionAck {
-                submission_id: result.submission_id.clone(),
+            Ok(Err(MatchSubmissionAck {
+                submission_id: submission_id.into(),
                 accepted: false,
                 server_received_at: now,
                 rejected_reason: Some(reason),
-            })
+            }))
         };
 
         if !room.players.contains_key(player_id) {
@@ -480,22 +525,11 @@ impl MatchRegistry {
         ) {
             return refuse(MatchRejection::WrongPhase);
         }
-        if room.state.closes_at.is_some_and(|closes| now >= closes) {
+        if room.state.closes_at.is_some_and(|closes| now > closes) {
             return refuse(MatchRejection::AfterDeadline);
         }
         if room.state.phase != MatchPhase::Running {
             return refuse(MatchRejection::WrongPhase);
-        }
-        if result.challenge_id != room.challenge.challenge_id
-            || result.challenge_version != room.challenge.version
-        {
-            return refuse(MatchRejection::WrongChallenge);
-        }
-        // The mode is read off the scored result, not off the request: it is
-        // whichever engine actually produced this score, so a client cannot
-        // claim one mode and submit the other.
-        if result.programming_mode != room.state.config.programming_mode {
-            return refuse(MatchRejection::WrongProgrammingMode);
         }
         if let Some(previous) = room.last_submit_at.get(player_id) {
             if now.saturating_sub(*previous) < room.state.config.min_submit_interval_ms {
@@ -503,7 +537,47 @@ impl MatchRegistry {
             }
         }
 
-        room.last_submit_at.insert(player_id.to_string(), now);
+        room.in_flight += 1;
+        Ok(Ok(PendingSubmission {
+            registry: self,
+            match_id,
+            player_id,
+            received_at: now,
+            previous: room.last_submit_at.insert(player_id.into(), now),
+            accepted: false,
+        }))
+    }
+}
+
+impl PendingSubmission<'_> {
+    pub(crate) fn finish(mut self, result: &SubmissionResult) -> ServiceResult<MatchSubmissionAck> {
+        let mut rooms = self.registry.lock()?;
+        let room = rooms
+            .get_mut(self.match_id)
+            .ok_or_else(|| ServiceError::SessionNotFound(self.match_id.into()))?;
+        let player_id = self.player_id;
+        let now = self.received_at;
+        let refuse = |reason| {
+            Ok(MatchSubmissionAck {
+                submission_id: result.submission_id.clone(),
+                accepted: false,
+                server_received_at: now,
+                rejected_reason: Some(reason),
+            })
+        };
+        if room.state.phase == MatchPhase::Cancelled {
+            return refuse(MatchRejection::WrongPhase);
+        }
+        if result.challenge_id != room.challenge.challenge_id
+            || result.challenge_version != room.challenge.version
+        {
+            return refuse(MatchRejection::WrongChallenge);
+        }
+        // Only the scored result establishes which engine ran.
+        if result.programming_mode != room.state.config.programming_mode {
+            return refuse(MatchRejection::WrongProgrammingMode);
+        }
+        self.accepted = true;
 
         let entry = Entry {
             submission_id: result.submission_id.clone(),
@@ -533,7 +607,9 @@ impl MatchRegistry {
             rejected_reason: None,
         })
     }
+}
 
+impl MatchRegistry {
     /// Final standings.
     ///
     /// Refused while the round is running: publishing early is the whole thing
@@ -673,6 +749,9 @@ impl MatchRegistry {
 
         let mut removed = Vec::new();
         rooms.retain(|match_id, room| {
+            if room.in_flight > 0 {
+                return true;
+            }
             let idle = now.saturating_sub(room.last_seen);
             let expired = match room.state.phase {
                 // Kept a while after the close so players can read the

@@ -121,6 +121,7 @@ fn challenge(
         name: "test".into(),
         description: String::new(),
         robot_config: RobotConfig {
+            gripper: None,
             joints,
             geometry: default_geometry(),
         },
@@ -173,6 +174,7 @@ fn approx(actual: f64, expected: f64, tolerance: f64) {
 #[test]
 fn all_angles_zero_extends_along_positive_x() {
     let config = RobotConfig {
+        gripper: None,
         joints: zeroed_joints(),
         geometry: default_geometry(),
     };
@@ -188,6 +190,7 @@ fn all_angles_zero_extends_along_positive_x() {
 #[test]
 fn base_yaw_90_degrees_swings_the_arm_onto_negative_z() {
     let config = RobotConfig {
+        gripper: None,
         joints: zeroed_joints(),
         geometry: default_geometry(),
     };
@@ -204,6 +207,7 @@ fn base_yaw_90_degrees_swings_the_arm_onto_negative_z() {
 #[test]
 fn shoulder_roll_rotates_about_x_into_positive_y() {
     let config = RobotConfig {
+        gripper: None,
         joints: zeroed_joints(),
         geometry: default_geometry(),
     };
@@ -220,6 +224,7 @@ fn shoulder_roll_rotates_about_x_into_positive_y() {
 #[test]
 fn missing_joint_angle_is_rejected() {
     let config = RobotConfig {
+        gripper: None,
         joints: zeroed_joints(),
         geometry: default_geometry(),
     };
@@ -423,8 +428,15 @@ fn expansion_ends_on_empty_repeats_and_refuses_long_ids() {
     });
     assert_eq!(expand(vec![wait(1e12, &long)]), refused);
     assert_eq!(expand(vec![set_angle(&long, 0.0, "a")]), refused);
+    let wrapped = |id| ProgramNode::Repeat {
+        count: 1,
+        body: vec![wait(1.0, "a")],
+        source_block_id: id,
+    };
+    assert_eq!(expand(vec![wrapped(long)]), refused);
     let longest = "x".repeat(MAX_ID_BYTES);
     assert_eq!(expand(vec![set_angle(&longest, 0.0, &longest)]).unwrap().len(), 1);
+    assert_eq!(expand(vec![wrapped(longest)]).unwrap().len(), 1);
 }
 
 #[test]
@@ -560,6 +572,7 @@ fn weights_must_sum_to_one() {
 #[test]
 fn arm_far_from_the_head_does_not_collide() {
     let config = RobotConfig {
+        gripper: None,
         joints: zeroed_joints(),
         geometry: default_geometry(),
     };
@@ -679,6 +692,16 @@ fn driving_the_arm_into_the_head_stops_at_the_last_safe_pose() {
 
     // Stopped mid-command, so nothing completed.
     assert_eq!(outcome.metrics.executed_command_count, 0);
+}
+
+#[test]
+fn a_collision_after_a_wait_in_the_same_tick_names_the_move() {
+    let c = challenge(default_joints(), vec![], vec![]);
+    let p = program(vec![wait(1.0, "wait"), set_angle("baseYaw", 0.0, "move")], 2);
+    let options = ReplayOptions { tick_ms: 1000.0, ..Default::default() };
+    let outcome = replay(&c, &p, options).unwrap();
+    assert_eq!(outcome.terminal.reason, TerminalReason::HeadCollision);
+    assert_eq!(outcome.terminal.source_block_id.as_deref(), Some("move"));
 }
 
 #[test]

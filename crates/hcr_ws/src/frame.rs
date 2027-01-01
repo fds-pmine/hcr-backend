@@ -19,6 +19,15 @@ use alloc::vec::Vec;
 
 use crate::error::{WsError, WsResult};
 
+pub(crate) const MAX_CONTROL_PAYLOAD: usize = 125;
+
+pub(crate) fn check_control_len(len: u64) -> WsResult<()> {
+    if len > MAX_CONTROL_PAYLOAD as u64 {
+        return Err(WsError::InvalidControlFrame("payload exceeds 125 bytes"));
+    }
+    Ok(())
+}
+
 /// Frame opcode (RFC 6455 §5.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OpCode {
@@ -145,9 +154,7 @@ impl FrameHeader {
             if !fin {
                 return Err(WsError::InvalidControlFrame("must not be fragmented"));
             }
-            if payload_len > 125 {
-                return Err(WsError::InvalidControlFrame("payload exceeds 125 bytes"));
-            }
+            check_control_len(payload_len)?;
         }
 
         // Check the declared length before allocating anything for it.
@@ -220,8 +227,12 @@ pub fn apply_mask(data: &mut [u8], key: [u8; 4], offset: usize) {
 
 /// Encode a complete server-to-client frame.
 ///
-/// Server frames are never masked (RFC 6455 §5.1), so no key is emitted.
-pub fn encode_server_frame(opcode: OpCode, payload: &[u8], out: &mut Vec<u8>) {
+/// Server frames are never masked (RFC 6455 §5.1). Oversized control frames
+/// return an error before any bytes are appended.
+pub fn encode_server_frame(opcode: OpCode, payload: &[u8], out: &mut Vec<u8>) -> WsResult<()> {
+    if opcode.is_control() {
+        check_control_len(payload.len() as u64)?;
+    }
     FrameHeader {
         fin: true,
         opcode,
@@ -230,4 +241,5 @@ pub fn encode_server_frame(opcode: OpCode, payload: &[u8], out: &mut Vec<u8>) {
     }
     .encode(out);
     out.extend_from_slice(payload);
+    Ok(())
 }

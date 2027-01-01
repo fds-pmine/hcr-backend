@@ -276,13 +276,9 @@ impl CapTrimGenerator {
         Self {
             family: ItemFamily {
                 id: "cap-trim".to_string(),
-                // Bumped from "2": the target is now the result of a replayed
-                // reference solution rather than a sector drawn on the
-                // ellipsoid, so the same params describe a different — and for
-                // the first time finishable — item. Responses to the old
-                // instances measured a different task and must not be pooled
-                // with these during calibration.
-                version: "3".to_string(),
+                // Removing shoulder roll from the reference changes the target
+                // even for identical seeds and parameters.
+                version: if prototype.robot_config.gripper.is_some() { "4" } else { "3" }.into(),
                 dimensions: vec![
                     SkillDimension::Kinematics,
                     SkillDimension::Precision,
@@ -443,7 +439,11 @@ impl ChallengeGenerator for CapTrimGenerator {
             return Err(GenError::NothingToRemove);
         }
 
-        let id = format!("{}-{seed:016x}", self.family.id);
+        let id = if self.family.version == "3" {
+            format!("{}-{seed:016x}", self.family.id)
+        } else {
+            format!("{}-v{}-{seed:016x}", self.family.id, self.family.version)
+        };
         let initial_len = initial.len();
         let mut challenge = ChallengeDefinition {
             id: id.clone(),
