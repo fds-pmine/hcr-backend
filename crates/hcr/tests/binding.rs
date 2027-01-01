@@ -15,7 +15,10 @@ fn router() -> Router {
     let catalog = Arc::new(CatalogStore::new());
     catalog.insert(challenge("easy", 1, -1.0)).unwrap();
     catalog.insert(challenge("hard", 2, 1.0)).unwrap();
+    router_with(catalog)
+}
 
+fn router_with(catalog: Arc<CatalogStore>) -> Router {
     Router::new(Arc::new(HcrService::new(
         catalog,
         Arc::new(ReplayPool::new(2, ReplayOptions::default())),
@@ -38,6 +41,29 @@ fn router() -> Router {
 // ---------------------------------------------------------------------------
 // Catalog
 // ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn open_stage_is_a_read_only_profile_outside_the_scored_catalog() {
+    let router = router_with(hcr::seed::seed_catalog_with(0));
+    let profile = router.dispatch(HttpCall::get("/api/v1/open-stage")).await;
+    assert_eq!(profile.status, 200);
+    let data: serde_json::Value = profile.json().unwrap();
+    assert_eq!(data["version"], 1);
+    assert_eq!(data.as_object().unwrap().len(), 2);
+    let arm: RobotConfig = serde_json::from_value(data["robotConfig"].clone()).unwrap();
+    let gripper = arm.gripper.unwrap();
+    assert_eq!((gripper.min_angle_deg, gripper.initial_angle_deg, gripper.max_angle_deg), (45., 50., 100.));
+    assert_eq!(gripper.speed_deg_per_sec, 95.);
+    assert_eq!(arm.joints[0].speed_deg_per_sec, 120.);
+    let original = router.dispatch(HttpCall::get("/api/v1/challenges/neat-short-cap/2")).await;
+    let dto: ChallengeDefinitionDto = original.json().unwrap();
+    assert_eq!(dto.challenge.robot_config.joints[0].speed_deg_per_sec, 60.);
+    assert_eq!(dto.challenge.robot_config.gripper.unwrap().speed_deg_per_sec, 60.);
+    let list = router.dispatch(HttpCall::get("/api/v1/challenges")).await;
+    let items: Vec<ChallengeSummary> = list.json().unwrap();
+    assert_eq!(items.len(), 9);
+    assert_eq!(router.dispatch(HttpCall::get("/api/v1/challenges/open-stage")).await.status, 404);
+}
 
 #[tokio::test]
 async fn listing_challenges_returns_the_v1_summary_shape() {

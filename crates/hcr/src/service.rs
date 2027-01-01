@@ -320,6 +320,21 @@ impl HcrService {
 
     // -- catalog ---------------------------------------------------------
 
+    /// Simulation-only motion profile, never an item in the scored catalog.
+    pub fn open_stage(&self) -> ServiceResult<hcr_contract::RobotConfig> {
+        let source = self.get_challenge("neat-short-cap", Some(crate::seed::GRIPPER_VERSION))?;
+        let mut arm = source.challenge.robot_config.clone();
+        for joint in &mut arm.joints {
+            if joint.servo.is_some() {
+                joint.speed_deg_per_sec *= 2.0;
+            }
+        }
+        if let Some(gripper) = &mut arm.gripper {
+            gripper.speed_deg_per_sec = 95.0;
+        }
+        Ok(arm)
+    }
+
     /// List the latest version of every challenge.
     pub fn list_challenges(&self) -> ServiceResult<Vec<ChallengeSummary>> {
         self.catalog.list()
