@@ -51,6 +51,7 @@ use crate::binding::{HttpCall, Method, Router};
 /// rather than reading captured parameters, so hotaru only has to decide *that*
 /// a request belongs to this service, not how to carve it up.
 pub const ROUTES: &[(&str, &str)] = &[
+    ("/api/v1/open-stage", "hcr.open-stage"),
     ("/api/v1/challenges", "hcr.challenges.list"),
     ("/api/v1/challenges/<id>", "hcr.challenges.get"),
     (

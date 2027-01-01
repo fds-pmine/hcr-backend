@@ -71,6 +71,7 @@ non-browser tooling (curl, CI, load tests) has a path in. It carries envelope me
 | `payload` | request/response body |
 
 ```text
+GET  /api/v1/open-stage                → { version: 1, robotConfig: RobotConfig }
 GET  /api/v1/challenges                → ChallengeSummary[]   (ordered; see below)
 GET  /api/v1/challenges/{id}           → ChallengeDefinitionDto
 GET  /api/v1/challenges/{id}/{version} → ChallengeDefinitionDto (pinned)
@@ -127,6 +128,13 @@ Round endpoints carry two more headers:
 
 `examples/serve` has no auth layer and therefore trusts `X-HCR-Player` as sent. That is a property of a
 development server, not of the binding.
+
+**Open Stage** (server 0.3.3) is a read-only profile for an empty, unscored simulator.
+Version 1 copies the arm from `neat-short-cap/2`, with X/Y/Z/B speeds of
+120/90/120/150°/s and E at 95°/s. Home and limits are unchanged. The client
+may use the bundled profile when offline or talking to older servers. Stage code
+stays in the editor; this is not a challenge ID, submission type, match mode
+or research event. No session, score or usage-log row is created.
 
 **Listing order is normative.** `GET /api/v1/challenges` returns hand-authored challenges first, then
 generated ones, each group by id. Reproducibility is only half the reason: a client with no other signal

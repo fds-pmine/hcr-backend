@@ -253,6 +253,10 @@ impl Router {
         let service = &self.service;
         match (call.method, rest) {
             // -- catalog --
+            (Method::Get, ["open-stage"]) => Ok(HttpReply::ok(&serde_json::json!({
+                "version": 1,
+                "robotConfig": service.open_stage()?,
+            }))),
             (Method::Get, ["challenges"]) => Ok(HttpReply::ok(&service.list_challenges()?)),
             (Method::Get, ["challenges", id]) => {
                 let dto = service.get_challenge(id, None)?;
